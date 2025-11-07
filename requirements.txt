@@ -1,0 +1,14 @@
+# Core dependencies
+Flask==3.0.2
+stomp.py==8.1.0
+python-dotenv==1.0.1
+pydantic==2.9.2
+xmltodict==0.13.0
+pybreaker==1.0.1
+email-validator==2.2.0
+
+# Resilience
+tenacity==8.2.3
+
+# Production server
+gunicorn==21.2.0

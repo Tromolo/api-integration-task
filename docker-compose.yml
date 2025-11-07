@@ -1,0 +1,115 @@
+services:
+  # ActiveMQ Classic
+  activemq:
+    image: apache/activemq-classic:5.18.3
+    container_name: vivicta_activemq
+    ports:
+      - "61616:61616"  # OpenWire
+      - "61613:61613"  # STOMP
+      - "8161:8161"    # Admin Console
+    environment:
+      ACTIVEMQ_ADMIN_LOGIN: admin
+      ACTIVEMQ_ADMIN_PASSWORD: admin
+    networks:
+      - vivicta_network
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/localhost/61613' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # Flask API
+  flask-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: vivicta_flask_api
+    ports:
+      - "8000:8000"
+    environment:
+      # Flask config
+      FLASK_ENV: ${FLASK_ENV:-production}
+      FLASK_DEBUG: ${FLASK_DEBUG:-0}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      
+      # ActiveMQ config
+      ACTIVEMQ_HOST: activemq
+      ACTIVEMQ_PORT: ${ACTIVEMQ_PORT:-61613}
+      ACTIVEMQ_USERNAME: ${ACTIVEMQ_USERNAME:-admin}
+      ACTIVEMQ_PASSWORD: ${ACTIVEMQ_PASSWORD:-admin}
+      ACTIVEMQ_QUEUE_NAME: ${ACTIVEMQ_QUEUE_NAME:-actors.queue}
+      
+      # Security
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      API_KEY: ${WSO2_ACCESS_TOKEN}
+      
+      # Output
+      OUTPUT_DIRECTORY: /app/output
+    volumes:
+      - ./output:/app/output
+    networks:
+      - vivicta_network
+    depends_on:
+      activemq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Listener
+  listener:
+    build:
+      context: .
+      dockerfile: Dockerfile.listener
+    container_name: vivicta_listener
+    environment:
+      # ActiveMQ config
+      ACTIVEMQ_HOST: activemq
+      ACTIVEMQ_PORT: ${ACTIVEMQ_PORT:-61613}
+      ACTIVEMQ_USERNAME: ${ACTIVEMQ_USERNAME:-admin}
+      ACTIVEMQ_PASSWORD: ${ACTIVEMQ_PASSWORD:-admin}
+      ACTIVEMQ_QUEUE_NAME: ${ACTIVEMQ_QUEUE_NAME:-actors.queue}
+      
+      # Output
+      OUTPUT_DIRECTORY: /app/output
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./output:/app/output
+    networks:
+      - vivicta_network
+    depends_on:
+      activemq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # WSO2 API Manager 3.2.0
+  wso2apim:
+    image: wso2/wso2am:3.2.0
+    container_name: vivicta_wso2
+    ports:
+      - "9443:9443"    # HTTPS (Publisher, Devportal, Admin)
+      - "8280:8280"    # HTTP Gateway
+      - "8243:8243"    # HTTPS Gateway
+    environment:
+      - JVM_MEM_OPTS=-Xms512m -Xmx1024m
+    volumes:
+      - wso2_data:/home/wso2carbon/wso2am-3.2.0/repository
+    networks:
+      - vivicta_network
+    healthcheck:
+      test: ["CMD", "curl", "-k", "-f", "https://localhost:9443/carbon/admin/login.jsp"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    profiles:
+      - full
+
+networks:
+  vivicta_network:
+    driver: bridge
+
+volumes:
+  output:
+    driver: local
+  wso2_data:
+    driver: local

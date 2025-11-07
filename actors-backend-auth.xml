@@ -1,0 +1,10 @@
+<sequence xmlns="http://ws.apache.org/ns/synapse" name="actors-backend-auth">
+    
+    <!-- Replace YOUR_API_KEY with actual API key from .env (WSO2_ACCESS_TOKEN) -->
+    <header 
+        name="X-API-Key" 
+        value="YOUR_API_KEY" 
+        scope="transport"
+    />
+    
+</sequence>
